@@ -1,8 +1,13 @@
 # API Guide
 
-Mesh2Motion has a small, read-only JSON API under `/api`. It lets other tools and sites find out which rigs are available and which 3D model variations exist for each rig, along with direct URLs to the GLB files and preview images.
+Mesh2Motion has a small, read-only JSON API under `/api`, published as static JSON files. It lets other tools and sites find out which rigs are available and which 3D model variations exist for each rig, along with direct URLs to the GLB files and preview images.
 
-The API is public, needs no authentication, and only supports `GET` requests.
+The API is public, needs no authentication, and only supports `GET` requests. Every endpoint is a plain `.json` file.
+
+
+## Interactive docs
+
+Browse the endpoints and try them out at `/api/` (https://app.mesh2motion.org/api/). The page is generated at build time from the same config as the API. The machine-readable OpenAPI 3 description is at `/api/openapi.json`, which you can import into Postman or a client generator. The docs page loads its UI (Swagger UI) from a CDN.
 
 
 ## Using the API
@@ -11,9 +16,9 @@ All examples use the production site, `https://app.mesh2motion.org`. When runnin
 
 ### List all rigs
 
-    GET /api/rigs
+    GET /api/rigs.json
 
-    curl https://app.mesh2motion.org/api/rigs
+    curl https://app.mesh2motion.org/api/rigs.json
 
 Returns an array of rigs:
 
@@ -26,7 +31,7 @@ Returns an array of rigs:
     "rig_url": "https://app.mesh2motion.org/rigs/rig-human.glb",
     "skeleton_template_image_url": "https://app.mesh2motion.org/rigs/reference/human.png",
     "variation_count": 29,
-    "variations_url": "https://app.mesh2motion.org/api/rigs/human/variations"
+    "variations_url": "https://app.mesh2motion.org/api/rigs/human/variations.json"
   }
 ]
 ```
@@ -45,17 +50,17 @@ Current rig ids: `human`, `fox`, `bird`, `dragon`, `kaiju`, `spider`, `snake`, `
 
 ### Get a single rig
 
-    GET /api/rigs/:rig_id
+    GET /api/rigs/:rig_id.json
 
-    curl https://app.mesh2motion.org/api/rigs/fox
+    curl https://app.mesh2motion.org/api/rigs/fox.json
 
 Returns one rig object with the same fields as above.
 
 ### List model variations for a rig
 
-    GET /api/rigs/:rig_id/variations
+    GET /api/rigs/:rig_id/variations.json
 
-    curl https://app.mesh2motion.org/api/rigs/fox/variations
+    curl https://app.mesh2motion.org/api/rigs/fox/variations.json
 
 Returns an array of variations:
 
@@ -85,65 +90,55 @@ Rigs without variations (for example `horse`) return an empty array `[]`.
 
 ### Errors
 
-Unknown rigs or routes return HTTP `404` with a JSON message:
-
-```json
-{ "error": "Unknown rig: nope" }
-```
+Unknown rigs or routes return the site's normal HTTP `404` page (not JSON).
 
 ### CORS
 
-Every response includes `Access-Control-Allow-Origin: *`, so the API can be called from JavaScript on any website:
+Every `/api` response includes `Access-Control-Allow-Origin: *`, so the API can be called from JavaScript on any website:
 
 ```js
-const rigs = await fetch('https://app.mesh2motion.org/api/rigs').then(r => r.json())
+const rigs = await fetch('https://app.mesh2motion.org/api/rigs.json').then(r => r.json())
 ```
 
 
 ## How it works
 
-Mesh2Motion is deployed as a Cloudflare Worker with static assets (see `wrangler.jsonc`):
+The API is generated, not served by code. `src/api/StaticApi.ts` builds the JSON from `RigConfig` (`src/lib/RigConfig.ts`), and a Vite plugin (`src/api/vite-plugin-static-api.ts`) writes the files into `dist/api/` on every `npm run build`. Cloudflare serves them as ordinary static assets, so no worker runs for API requests. `static/_headers` adds the CORS and cache headers.
 
-1. Cloudflare first checks whether the request matches a file in the built `dist` folder (the app pages, GLB files, images). If it does, that file is returned directly.
-2. Anything that doesn't match a file goes to the worker in `src/survey-worker.js`. The worker handles the survey endpoints and sends every `GET /api/...` request to `handleApiRequest()` in `src/api/ApiRoutes.ts`.
-3. `ApiRoutes.ts` splits the path into parts (`rigs` / `:rig_id` / `variations`) and builds the response from `RigConfig.all` (`src/lib/RigConfig.ts`) and the variation lists in `src/lib/RigModelVariations.ts`.
-4. The file paths in the config are relative to the `static` folder, which becomes the site root after a build. The API adds the request's origin to them, which is why the returned URLs work on production, preview deployments and locally.
-
-`RigConfig` is also what the app itself uses, so the API never needs its own data. Adding a rig or variation to the config makes it show up in the API automatically.
+`RigConfig` is also what the app itself uses, so the API never needs its own data. Adding a rig or variation to the config makes it show up in the API on the next build.
 
 Only fields that are useful to outside callers are returned. Values used inside the app, such as `pelvis_position_scale`, `expandArms` and the position tracking bone, are left out on purpose.
 
+### URL prefix (`M2M_API_BASE_URL`)
+
+The URLs inside the JSON are built from the `M2M_API_BASE_URL` environment variable at build time:
+
+| Value | Result |
+|---|---|
+| not set | root-relative, e.g. `/assets/fox/model.glb` |
+| `https://app.mesh2motion.org` | absolute, e.g. `https://app.mesh2motion.org/assets/fox/model.glb` |
+
+Set it to the public address of the deployment when other sites will consume the API. Root-relative URLs only work for callers on the same origin.
+
 ### Adding a new endpoint
 
-Add a new case to `handleApiRequest()` in `src/api/ApiRoutes.ts`. For example, a future animation config could be served at `/api/rigs/:rig_id/animations` by checking for `sub_resource === 'animations'`, next to the existing `variations` check. Keep the files in `ApiRoutes.ts` free of three.js and browser-only imports, because they run inside the worker.
+Add the file to `build_api_files()` in `src/api/StaticApi.ts`, for example `api/rigs/:rig_id/animations.json`, and describe it in `src/api/OpenApiSpec.ts` so it appears in the docs. Keep it free of three.js and browser-only imports, because it runs in node during the build.
 
 
 ## Building and running locally
 
-The API only runs inside the Cloudflare worker. `npm run dev` (Vite) serves the app but **does not** serve `/api`.
+`npm run dev` serves the same files from memory, so `/api` works while developing:
 
-To run the app and the API together:
+    curl http://localhost:5173/api/rigs.json
 
-    npm install
-    npm run build
-    npx wrangler dev
+`npm run build` writes them to `dist/api/`. To build with absolute URLs:
 
-`wrangler dev` serves the `dist` folder and runs the worker, so you need to run `npm run build` first and again whenever static files or the config change. By default it listens on `http://localhost:8787`. Wrangler compiles the TypeScript in `src/api` itself, so no separate build step is needed for the API.
+    M2M_API_BASE_URL=https://app.mesh2motion.org npm run build
 
-Quick check:
-
-    curl http://localhost:8787/api/rigs
-
-The survey endpoints in the same worker use a D1 database. The `/api` routes don't touch it, so they work locally without any database setup.
-
-To check that the worker bundles correctly without deploying:
-
-    npx wrangler deploy --dry-run
+(PowerShell: `$env:M2M_API_BASE_URL='https://app.mesh2motion.org'; npm run build`)
 
 
 ## Deploying
-
-The API is part of the worker, so it goes out with a normal deploy:
 
     npm run build
     npx wrangler deploy
