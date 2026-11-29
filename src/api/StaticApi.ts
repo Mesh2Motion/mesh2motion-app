@@ -1,6 +1,7 @@
 import { RigConfig } from '../lib/RigConfig'
 import { type ModelVariation } from '../lib/interfaces/ModelVariation'
 import { type RigConfigEntry } from '../lib/interfaces/RigConfigEntry'
+import { type RigAnimation } from '../lib/interfaces/RigAnimation'
 import { build_docs_page, build_openapi_spec } from './OpenApiSpec'
 
 /**
@@ -10,6 +11,7 @@ import { build_docs_page, build_openapi_spec } from './OpenApiSpec'
  * api/rigs.json                        list of rigs
  * api/rigs/:rig_id.json                a single rig
  * api/rigs/:rig_id/variations.json     3D model variations for a rig
+ * api/rigs/:rig_id/animations.json    animation clips for a rig
  * api/openapi.json                    OpenAPI description of the above
  * api/index.html                      documentation page (served at /api/)
  *
@@ -38,6 +40,7 @@ export function build_api_files (base_url: string = '', rigs: RigConfigEntry[] =
   for (const rig of rigs) {
     const rig_path = `${API_FOLDER}/rigs/${rig.skeleton_type}`
     files[`${rig_path}.json`] = to_json(rig_summary(rig, base))
+    files[`${rig_path}/animations.json`] = to_json(rig.animations.map(a => animation_summary(a, base)))
     files[`${rig_path}/variations.json`] = to_json(rig.model_variations.map(v => variation_summary(v, base)))
   }
 
@@ -53,7 +56,9 @@ function rig_summary (rig: RigConfigEntry, base: string): Record<string, unknown
     rig_url: asset_url(rig.rig_file, base),
     skeleton_template_image_url: asset_url(rig.skeleton_template_image_url, base),
     variation_count: rig.model_variations.length,
-    variations_url: `${base}/${API_FOLDER}/rigs/${rig.skeleton_type}/variations.json`
+    variations_url: `${base}/${API_FOLDER}/rigs/${rig.skeleton_type}/variations.json`,
+    animation_count: rig.animations.length,
+    animations_url: `${base}/${API_FOLDER}/rigs/${rig.skeleton_type}/animations.json`
   }
 }
 
@@ -66,6 +71,19 @@ function variation_summary (variation: ModelVariation, base: string): Record<str
     preview_image_url: asset_url(variation.preview_image, base),
     license: variation.license,
     attribution: variation.attribution
+  }
+}
+
+// Public fields for one animation clip. Each clip is its own GLB file.
+function animation_summary (animation: RigAnimation, base: string): Record<string, unknown> {
+  return {
+    name: animation.name,
+    model_url: asset_url(animation.file, base),
+    tags: animation.tags,
+    loop: animation.loop,
+    root_motion: animation.root_motion,
+    frame_count: animation.frame_count,
+    duration: animation.duration
   }
 }
 

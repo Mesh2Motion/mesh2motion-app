@@ -31,7 +31,9 @@ Returns an array of rigs:
     "rig_url": "https://app.mesh2motion.org/rigs/rig-human.glb",
     "skeleton_template_image_url": "https://app.mesh2motion.org/rigs/reference/human.png",
     "variation_count": 29,
-    "variations_url": "https://app.mesh2motion.org/api/rigs/human/variations.json"
+    "variations_url": "https://app.mesh2motion.org/api/rigs/human/variations.json",
+    "animation_count": 250,
+    "animations_url": "https://app.mesh2motion.org/api/rigs/human/animations.json"
   }
 ]
 ```
@@ -44,7 +46,9 @@ Returns an array of rigs:
 | `rig_url` | Skeleton/rig GLB |
 | `skeleton_template_image_url` | Reference image of the skeleton layout |
 | `variation_count` | Number of model variations (can be `0`) |
-| `variations_url` | Full URL for this rig's variations endpoint |
+| `variations_url` | Full URL for this rig's variations file |
+| `animation_count` | Number of animation clips for the rig |
+| `animations_url` | Full URL for this rig's animations file |
 
 Current rig ids: `human`, `fox`, `bird`, `dragon`, `kaiju`, `spider`, `snake`, `fish`, `horse`.
 
@@ -88,6 +92,38 @@ Returns an array of variations:
 
 Rigs without variations (for example `horse`) return an empty array `[]`.
 
+### List animations for a rig
+
+    GET /api/rigs/:rig_id/animations.json
+
+    curl https://app.mesh2motion.org/api/rigs/human/animations.json
+
+Returns an array with one entry per animation clip. Each clip is its own GLB file.
+
+```json
+[
+  {
+    "name": "Attack_Ground_Pound",
+    "model_url": "https://app.mesh2motion.org/assets/human/animations/attack-ground-pound.glb",
+    "tags": ["abilities"],
+    "loop": false,
+    "root_motion": false,
+    "frame_count": 72,
+    "duration": 2.9583
+  }
+]
+```
+
+| Field | Description |
+|---|---|
+| `name` | Clip name |
+| `model_url` | GLB file containing this animation |
+| `tags` | Categories the animation belongs to, for example `abilities` or `motion-capture` |
+| `loop` | Whether the animation is meant to loop |
+| `root_motion` | Whether the clip moves the root bone through space |
+| `frame_count` | Number of frames |
+| `duration` | Length in seconds |
+
 ### Errors
 
 Unknown rigs or routes return the site's normal HTTP `404` page (not JSON).
@@ -122,7 +158,7 @@ Set it to the public address of the deployment when other sites will consume the
 
 ### Adding a new endpoint
 
-Add the file to `build_api_files()` in `src/api/StaticApi.ts`, for example `api/rigs/:rig_id/animations.json`, and describe it in `src/api/OpenApiSpec.ts` so it appears in the docs. Keep it free of three.js and browser-only imports, because it runs in node during the build.
+Add the file to `build_api_files()` in `src/api/StaticApi.ts`, for example `api/rigs/:rig_id/stats.json`, and describe it in `src/api/OpenApiSpec.ts` so it appears in the docs. Keep it free of three.js and browser-only imports, because it runs in node during the build.
 
 
 ## Building and running locally

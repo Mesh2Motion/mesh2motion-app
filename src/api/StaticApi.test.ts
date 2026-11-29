@@ -10,8 +10,9 @@ describe('build_api_files', () => {
     for (const rig of RigConfig.all) {
       expect(paths).toContain(`api/rigs/${rig.skeleton_type}.json`)
       expect(paths).toContain(`api/rigs/${rig.skeleton_type}/variations.json`)
+      expect(paths).toContain(`api/rigs/${rig.skeleton_type}/animations.json`)
     }
-    expect(paths).toHaveLength(3 + RigConfig.all.length * 2)
+    expect(paths).toHaveLength(3 + RigConfig.all.length * 3)
   })
 
   it('uses root-relative URLs when no base url is given', () => {
@@ -38,5 +39,15 @@ describe('build_api_files', () => {
     expect(spec.servers[0].url).toBe('https://example.com')
     expect(spec.paths['/api/rigs/{rig_id}.json'].get.parameters[0].schema.enum).toEqual(RigConfig.all.map(r => r.skeleton_type))
     expect(files['api/index.html']).toContain('./openapi.json')
+  })
+
+  it('lists every animation of a rig with a URL to its GLB', () => {
+    const rig = RigConfig.all[0]
+    const animations = JSON.parse(build_api_files('https://example.com')[`api/rigs/${rig.skeleton_type}/animations.json`])
+    expect(animations).toHaveLength(rig.animations.length)
+    expect(animations[0]).toMatchObject({ name: rig.animations[0].name, duration: rig.animations[0].duration })
+    expect(animations[0].model_url.startsWith('https://example.com/assets/')).toBe(true)
+    const rigs = JSON.parse(build_api_files()['api/rigs.json'])
+    expect(rigs[0].animation_count).toBe(rig.animations.length)
   })
 })

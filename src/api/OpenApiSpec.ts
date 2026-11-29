@@ -53,6 +53,21 @@ export function build_openapi_spec (rigs: RigConfigEntry[], base: string): Recor
           }
         }
       },
+      '/api/rigs/{rig_id}/animations.json': {
+        get: {
+          summary: 'List animations for a rig',
+          description: 'Every animation clip available for the rig. Each clip is a separate GLB file.',
+          operationId: 'listRigAnimations',
+          parameters: [rig_id_parameter],
+          responses: {
+            200: {
+              description: 'Animations of the rig.',
+              content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Animation' } } } }
+            },
+            404: not_found
+          }
+        }
+      },
       '/api/rigs/{rig_id}/variations.json': {
         get: {
           summary: 'List model variations for a rig',
@@ -73,7 +88,7 @@ export function build_openapi_spec (rigs: RigConfigEntry[], base: string): Recor
       schemas: {
         Rig: {
           type: 'object',
-          required: ['id', 'display_name', 'model_url', 'rig_url', 'skeleton_template_image_url', 'variation_count', 'variations_url'],
+          required: ['id', 'display_name', 'model_url', 'rig_url', 'skeleton_template_image_url', 'variation_count', 'variations_url', 'animation_count', 'animations_url'],
           properties: {
             id: { type: 'string', description: 'Rig identifier. Use this in the other endpoints.', example: rigs[0]?.skeleton_type },
             display_name: { type: 'string', description: 'Name shown in the app' },
@@ -82,6 +97,19 @@ export function build_openapi_spec (rigs: RigConfigEntry[], base: string): Recor
             skeleton_template_image_url: { type: 'string', description: 'Reference image of the skeleton layout' },
             variation_count: { type: 'integer', description: 'Number of model variations (can be 0)' },
             variations_url: { type: 'string', description: 'URL of this rig\'s variations file' }
+          }
+        },
+        Animation: {
+          type: 'object',
+          required: ['name', 'model_url', 'tags', 'loop', 'root_motion', 'frame_count', 'duration'],
+          properties: {
+            name: { type: 'string', description: 'Clip name, e.g. Walk' },
+            model_url: { type: 'string', description: 'GLB file containing this animation' },
+            tags: { type: 'array', items: { type: 'string' }, description: 'Categories the animation belongs to, e.g. abilities or motion-capture' },
+            loop: { type: 'boolean', description: 'Whether the animation is meant to loop' },
+            root_motion: { type: 'boolean', description: 'Whether the clip moves the root bone through space' },
+            frame_count: { type: 'integer', description: 'Number of frames in the clip' },
+            duration: { type: 'number', description: 'Length in seconds' }
           }
         },
         Variation: {
